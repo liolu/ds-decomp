@@ -1185,7 +1185,8 @@ impl<'a> ParseFunctionContext<'a> {
             Function::is_pool_load(ins, parsed_ins, address, self.thumb)
         {
             let start = (pool_address - self.base_address) as usize;
-            let Some(bytes) = self.code.get(start..) else {
+            // a pool word cut by the end of the module (Pokemon Diamond/Pearl overlays) is outside it too
+            let Some(bytes) = self.code.get(start..start + 4) else {
                 log::debug!(
                     "Illegal instruction at {:#010x}: Pool load goes outside module",
                     address
