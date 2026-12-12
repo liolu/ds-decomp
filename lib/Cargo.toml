@@ -1,6 +1,6 @@
 [package]
 name = "ds-decomp"
-version = "0.12.1-dsi.1"
+version = "0.12.1-dsi.2"
 edition = "2024"
 authors = ["Aetias <aetias@outlook.com>"]
 license = "MIT"
@@ -17,7 +17,7 @@ serde-saphyr = "0.0"
 snafu = { version = "0.8", features = ["backtrace"] }
 strum = "0.28.0"
 strum_macros = "0.28.0"
-unarm = { version = "1.8", default-features = false, features = [
+unarm = { version = "2.2", default-features = false, features = [
     "arm",
     "thumb",
     "v5te",

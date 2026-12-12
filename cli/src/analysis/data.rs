@@ -10,6 +10,7 @@ use ds_decomp::{
     },
 };
 use snafu::Snafu;
+use unarm::Ins;
 
 pub struct AnalyzeExternalReferencesOptions<'a> {
     pub modules: &'a [Module],
@@ -99,8 +100,8 @@ fn add_function_calls_as_relocations(
 ) -> Result<(), AnalyzeExternalReferencesError> {
     let AnalyzeExternalReferencesOptions { modules, module_index, symbol_maps } = options;
 
-    for (&address, &called_function) in iter_function_calls(function) {
-        if function.is_thumb() && called_function.ins.mnemonic() == "b" {
+    for (&address, called_function) in iter_function_calls(function) {
+        if function.is_thumb() && matches!(called_function.ins, Ins::B { .. }) {
             // There is no relocation kind for a Thumb B (an ARM branch relocation would rewrite it as an ARM
             // instruction), and it can only reach nearby code anyway, so keep the original instruction
             continue;
@@ -180,7 +181,7 @@ fn add_function_calls_as_relocations(
             );
         }
 
-        if called_function.ins.mnemonic() == "b" {
+        if matches!(called_function.ins, Ins::B { .. }) {
             result.relocations.push(Relocation::new_branch(
                 address,
                 called_function.address,
