@@ -13,4 +13,6 @@ lto = false
 # DSi-enhanced (SDK 5) ROMs: upstream ds-rom main (unreleased) + fixes, branch dsi-enhanced of the fork.
 # To work on ds-rom next to this repository, use a path instead: ds-rom = { path = "../ds-rom/lib" }
 ds-rom = { git = "https://github.com/liolu/ds-rom", rev = "b511970aa7cec83f52a8c55ddda130adc5a9cf3f" }
-unarm = { path = "../unarm/disasm" }
+# unarm 2.2 + fix: ldrh/ldrsb/ldrsh/strh rX, [r0, rY]! decoded as illegal (branch ldrh-writeback-r0 of the fork).
+# To work on unarm next to this repository: unarm = { path = "../unarm/disasm" }
+unarm = { git = "https://github.com/liolu/unarm", rev = "d135d8509968195eee04e10c2fbf88161e044acd" }
