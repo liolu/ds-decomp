@@ -399,14 +399,27 @@ impl<'a> DelinkObject<'a> {
             let max_address = symbols.peek().map_or(file_section.end_address(), |(_, s)| s.addr);
             let scope = symbol.get_obj_symbol_scope();
             let value = u64::from(map_offset(symbol.addr - file_section.start_address()));
-            let flags = symbol.get_obj_symbol_flags();
+            // A local table inside a function is not an entry of its own, like a constant pool: without a type and a
+            // size it is not counted as a function by objdiff (which compares its bytes with the function), and mwld does not
+            // refuse the object because the sizes of its symbols exceed the section
+            let inline_table = file_section.kind().is_executable()
+                && symbol.scope == ds_decomp::config::symbol::SymbolScope::Local
+                && matches!(symbol.kind, SymbolKind::Data(_));
+            let flags = if inline_table {
+                object::SymbolFlags::Elf {
+                    st_info: (object::elf::STB_LOCAL << 4) | object::elf::STT_NOTYPE,
+                    st_other: object::elf::STV_DEFAULT,
+                }
+            } else {
+                symbol.get_obj_symbol_flags()
+            };
 
             // Create symbol
             let symbol_section = object::write::SymbolSection::Section(obj_section_id);
             let symbol_id = self.object.add_symbol(object::write::Symbol {
                 name: symbol.name.clone().into_bytes(),
                 value,
-                size: symbol.size(max_address).into(),
+                size: if inline_table { 0 } else { symbol.size(max_address).into() },
                 kind: object::SymbolKind::Unknown, // doesn't matter, overriden by `flags.st_info`
                 scope,
                 weak: false, // overriden by `flags.st_info`
@@ -434,6 +447,8 @@ impl<'a> DelinkObject<'a> {
                     symbol.kind,
                     SymbolKind::Function(_) | SymbolKind::Label(_) | SymbolKind::PoolConstant
                 )
+                // Explicit data markers embedded in ARM/Thumb code define a real mapping transition.
+                || (file_section.kind().is_executable() && matches!(symbol.kind, SymbolKind::Data(_)))
             {
                 // Create mapping symbol
                 if let Some(name) = symbol.mapping_symbol_name() {

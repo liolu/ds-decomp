@@ -126,6 +126,16 @@ impl CheckSymbols {
                 // Exception table index symbols are stripped by the EXCEPTION command in the LCF
                 continue;
             }
+            if let Some((_, section)) =
+                delinks.sections.get_by_contained_address(target_symbol.addr)
+                && section.kind().is_executable()
+                && target_symbol.scope.is_local()
+                && target_symbol.name.starts_with(".L")
+                && matches!(target_symbol.kind, SymbolKind::Data(_))
+            {
+                // Inline table of a function: a place in its code, like a label, that the compiled object does not name
+                continue;
+            }
 
             let Some(symbol_iter) = object.for_address(target_symbol.addr) else {
                 num_mismatches += 1;
