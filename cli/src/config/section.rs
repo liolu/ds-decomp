@@ -68,7 +68,9 @@ impl SectionExt for Section {
             // ARM B and BL relocations keep their original condition; only the offset is the addend.
             let cond = code[offset + 3] & 0xf0;
             code[offset..offset + 4].copy_from_slice(ins);
-            if matches!(relocation.kind(), RelocationKind::ArmBranch | RelocationKind::ArmCall) && cond != 0xf0 {
+            if matches!(relocation.kind(), RelocationKind::ArmBranch | RelocationKind::ArmCall)
+                && cond != 0xf0
+            {
                 code[offset + 3] = cond | (code[offset + 3] & 0x0f);
             }
         }

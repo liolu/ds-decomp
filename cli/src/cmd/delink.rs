@@ -394,17 +394,24 @@ impl<'a> DelinkObject<'a> {
             .iter_by_address(file_section.address_range())
             .filter(|(_, s)| !s.skip)
             .peekable();
+        let mut function_end = 0;
         while let Some((_, symbol)) = symbols.next() {
             // Get symbol data
             let max_address = symbols.peek().map_or(file_section.end_address(), |(_, s)| s.addr);
             let scope = symbol.get_obj_symbol_scope();
             let value = u64::from(map_offset(symbol.addr - file_section.start_address()));
-            // A local table inside a function is not an entry of its own, like a constant pool: without a type and a
-            // size it is not counted as a function by objdiff (which compares its bytes with the function), and mwld does not
-            // refuse the object because the sizes of its symbols exceed the section
-            let inline_table = file_section.kind().is_executable()
-                && symbol.scope == ds_decomp::config::symbol::SymbolScope::Local
-                && matches!(symbol.kind, SymbolKind::Data(_));
+            // A data symbol inside a function is one of its tables. Data that stands alone in a code section (the
+            // SDK's module parameters and version strings) keeps no mapping symbol: mwcc does not write one either
+            let in_function = file_section.kind().is_executable() && symbol.addr < function_end;
+            if matches!(symbol.kind, SymbolKind::Function(_)) {
+                function_end = symbol.addr + symbol.size(max_address);
+            }
+            let data_in_function = in_function && matches!(symbol.kind, SymbolKind::Data(_));
+            // A local table is not an entry of its own, like a constant pool: without a type and a size, objdiff does
+            // not count it as a function (its bytes are compared with the function), and mwld does not refuse the
+            // object because the sizes of its symbols exceed the section
+            let inline_table =
+                data_in_function && symbol.scope == ds_decomp::config::symbol::SymbolScope::Local;
             let flags = if inline_table {
                 object::SymbolFlags::Elf {
                     st_info: (object::elf::STB_LOCAL << 4) | object::elf::STT_NOTYPE,
@@ -447,8 +454,7 @@ impl<'a> DelinkObject<'a> {
                     symbol.kind,
                     SymbolKind::Function(_) | SymbolKind::Label(_) | SymbolKind::PoolConstant
                 )
-                // Explicit data markers embedded in ARM/Thumb code define a real mapping transition.
-                || (file_section.kind().is_executable() && matches!(symbol.kind, SymbolKind::Data(_)))
+                || data_in_function
             {
                 // Create mapping symbol
                 if let Some(name) = symbol.mapping_symbol_name() {
