@@ -32,6 +32,9 @@ pub struct Section {
     comments: Comments,
     /// When a section is migrated, this was the migration used
     migration_to: Option<MigrateSection>,
+    /// When the bytes come from another section of the object file, e.g. tables that the original build stored inside
+    /// `.text` but that are compiled as `.rodata`
+    source_section: Option<String>,
 }
 
 #[derive(Debug, Snafu)]
@@ -101,6 +104,10 @@ pub enum SectionInheritParseError {
     Section { source: SectionError },
     #[snafu(transparent)]
     MigrateSection { source: MigrateSectionError },
+    #[snafu(display(
+        "{context}: section source '{value}' is not supported here, only '.rodata':\n{backtrace}"
+    ))]
+    UnsupportedSource { context: ParseContext, value: String, backtrace: Backtrace },
 }
 
 #[derive(Debug, Snafu)]
@@ -164,6 +171,7 @@ impl Section {
             functions,
             comments,
             migration_to: None,
+            source_section: None,
         })
     }
 
@@ -183,6 +191,7 @@ impl Section {
             functions: BTreeMap::new(),
             comments,
             migration_to: migration,
+            source_section: None,
         })
     }
 
@@ -269,6 +278,7 @@ impl Section {
 
         let mut start = None;
         let mut end = None;
+        let mut source = None;
         for (key, value) in split_attributes(words, ':') {
             match key {
                 "kind" => return InheritedAttributeSnafu { context, attribute: "kind" }.fail(),
@@ -283,6 +293,10 @@ impl Section {
                             ParseEndAddressSnafu { context, value, error }.build()
                         })?)
                 }
+                "source" if value == ".rodata" && migrate_section.is_none() => {
+                    source = Some(value.to_string());
+                }
+                "source" => return UnsupportedSourceSnafu { context, value }.fail(),
                 "align" => return InheritedAttributeSnafu { context, attribute: "align" }.fail(),
                 _ => return UnknownAttributeSnafu { context, key }.fail()?,
             }
@@ -295,13 +309,18 @@ impl Section {
         match migrate_section {
             None => {
                 let inherit_section = inherit_section.unwrap();
-                Ok(Section::inherit(inherit_section, SectionInheritOptions {
+                let mut section = Section::inherit(inherit_section, SectionInheritOptions {
                     start_address: start,
                     end_address: end,
                     comments: line.comments.clone(),
                     migration: None,
                 })
-                .map_err(|error| SectionSnafu { context, error }.build())?)
+                .map_err(|error| SectionSnafu { context, error }.build())?;
+                if source.is_some() {
+                    section.kind = SectionKind::Rodata;
+                    section.source_section = source;
+                }
+                Ok(section)
             }
             Some(migrate_section) => Ok(Section::new(SectionOptions {
                 name: name.to_string(),
@@ -427,6 +446,8 @@ impl Section {
     pub fn source_name(&self) -> Cow<'_, str> {
         if let Some(migration) = &self.migration_to {
             migration.source_name()
+        } else if let Some(source) = &self.source_section {
+            Cow::Borrowed(source)
         } else {
             Cow::Borrowed(&self.name)
         }
@@ -464,6 +485,9 @@ impl Display for DisplaySectionInherited<'_> {
             "    {:11} start:{:#010x} end:{:#010x}",
             section.name, section.start_address, section.end_address
         )?;
+        if let Some(source) = &section.source_section {
+            write!(f, " source:{source}")?;
+        }
         write!(f, "{}", section.comments.display_post_comment())?;
 
         Ok(())

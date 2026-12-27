@@ -747,7 +747,7 @@ dependencies = [
 
 [[package]]
 name = "ds-decomp"
-version = "0.12.1-dsi.3"
+version = "0.12.1-dsi.4"
 dependencies = [
  "bytemuck",
  "ds-rom",
@@ -762,7 +762,7 @@ dependencies = [
 
 [[package]]
 name = "ds-decomp-cli"
-version = "0.12.1-dsi.3"
+version = "0.12.1-dsi.4"
 dependencies = [
  "anyhow",
  "base64",

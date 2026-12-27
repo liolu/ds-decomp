@@ -107,3 +107,17 @@ src/00_Core/Item/Item.cpp:
     .text       start:0x020ad020 end:0x020ad090
     .rodata     start:0x020dc574 end:0x020dc6c4
 ```
+
+## Tables inside `.text`
+
+Some games store data tables between the functions of `.text`. To compile such a table as ordinary read-only data, write
+the section it comes from in the object file. Only `.rodata` is supported:
+
+```
+src/tables.c:
+    complete
+    .text       start:0x020c5bd0 end:0x020c7cd0 source:.rodata
+```
+
+The linker script then places `tables.o(.rodata)` at that place in `.text`, and the delinked object has a `.rodata`
+section.
